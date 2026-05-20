@@ -1,7 +1,7 @@
 import json
 
 money_earned = float(input("What is your monthly income? $"))       #update to ask only once unless usser wants to update
-                                                              400     #and add weekly income option
+                                                                    #and add weekly income option
 total_savings = float(input("What is your current savings? $"))      #update to only ask user once
         #also add variable that updates savings (no user input needed) check notes
 amount_spent = float(input("How much did you spend? $"))
