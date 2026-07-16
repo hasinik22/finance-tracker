@@ -28,16 +28,80 @@ except FileNotFoundError:
         'custom_categories' : [],
     }
 
-print(f"Welcome back, {user_profile['name']}! Current savings: ${user_profile['total_savings']}")
+user_profile.setdefault('custom_categories', [])
+
+print(f"Welcome back, {user_profile['name']}! Current savings: ${user_profile['total_savings']:.2f}")
 
 # --- Log a new transaction ---
 # transaction_type distinguishes spending from income on one shared record,
 # instead of using separate fields/variables for each (same convention real
-# bank/credit card statements use).
-transaction_type = input("What type of transaction would you like to add? Spending or Income?")
-transaction_type = transaction_type.upper().strip()  # normalize so "spending"/"Spending"/"SPENDING " all match
-amount = float(input("How much was your transaction? $"))
-category = input("What category would you like to add this transaction to? ")
+# bank/credit card statements use). A numbered menu (instead of free text)
+# makes an invalid type impossible to submit, so we catch it immediately
+# instead of collecting the whole transaction first and rejecting it at the end.
+print("\nWhat type of transaction would you like to add?")
+print("1. Spending")
+print("2. Income")
+
+while True:
+    try:
+        type_choice = int(input("Enter the number: "))
+        if type_choice == 1:
+            transaction_type = 'SPENDING'
+            break
+        elif type_choice == 2:
+            transaction_type = 'INCOME'
+            break
+        else:
+            print("Please enter 1 or 2.")
+    except ValueError:
+        print("That's not a valid number — try again.")
+
+# Reject more than 2 decimal places so stored amounts always match real currency.
+while True:
+    amount_input = input("How much was your transaction? $").strip()
+    try:
+        amount = float(amount_input)
+        if round(amount, 2) != amount:
+            print("Please enter an amount with at most 2 decimal places.")
+            continue
+        break
+    except ValueError:
+        print("That's not a valid number — try again.")
+
+all_categories = BASE_CATEGORIES + user_profile['custom_categories']
+
+can_add_category = len(user_profile['custom_categories']) < CUSTOM_CATEGORY_CAP
+
+print("\nChoose a category:")
+for i, cat in enumerate(all_categories):
+    print(f"{i + 1}. {cat}")
+
+add_new_option = len(all_categories) + 1
+if can_add_category:
+    print(f"{add_new_option}. Add a new category")
+
+max_choice = add_new_option if can_add_category else len(all_categories)
+
+while True:
+    try:
+        choice = int(input("Enter the number of your category: "))
+        if 1 <= choice <= max_choice:
+            break
+        print(f"Please enter a number between 1 and {max_choice}.")
+    except ValueError:
+        print("That's not a valid number — try again.")
+
+if can_add_category and choice == add_new_option:
+    while True:
+        new_category = input("Enter the name of your new category: ").strip()
+        if new_category.lower() in [c.lower() for c in all_categories]:
+            print("That category already exists — try a different name.")
+        else:
+            break
+    user_profile['custom_categories'].append(new_category)
+    category = new_category
+else:
+    category = all_categories[choice - 1]
 
 # Ask for the date in one fixed, parseable format so later reports can reliably
 # group transactions by month/year. Pressing Enter defaults to today; typing
@@ -66,12 +130,16 @@ transaction = {
 # --- Apply this transaction to total savings ---
 # Runs on every transaction (not just first-time setup), so the profile file
 # is re-saved unconditionally below, not inside the try/except above.
+# transaction_type is guaranteed to be SPENDING or INCOME by the menu above,
+# so no third case is possible here. Rounded to 2 decimals so tiny
+# floating-point errors don't quietly accumulate across many transactions.
 if transaction_type == 'SPENDING':
-    user_profile['total_savings'] = user_profile['total_savings'] - amount
-elif transaction_type == 'INCOME':
-    user_profile['total_savings'] = user_profile['total_savings'] + amount
+    user_profile['total_savings'] = round(user_profile['total_savings'] - amount, 2)
 else:
-    print("Invalid transaction type. Savings not updated.")
+    user_profile['total_savings'] = round(user_profile['total_savings'] + amount, 2)
+
+if user_profile['total_savings'] < 0:
+    print(f"Warning: your savings balance is now negative (${user_profile['total_savings']:.2f}).")
 
 with open("user_profile.json", "w") as write_file:
     json.dump(user_profile, write_file, indent=4)
